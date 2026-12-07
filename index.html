@@ -1,0 +1,258 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Plano casa 2D y 3D</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Archivo:wght@400;600;800&family=Archivo+Narrow:wght@500;600&display=swap" rel="stylesheet">
+<style>
+/* VOICE: técnico y claro, como un juego de planos de un estudio pequeño.
+   IDEA: la lámina del arquitecto — plano en tinta a la izquierda, maqueta a la derecha.
+   PICTURE: el plano 2D acotado y la maqueta 3D, grandes, desde el primer vistazo.
+   COLOUR and TYPE: papel blanco, tinta grafito, azul de cota #2456d6; Archivo + Archivo Narrow.
+   LAYOUT: título corto, controles, dos láminas lado a lado (apiladas en móvil), supuestos al final. */
+:root{color-scheme:light dark;--bg:light-dark(#eef0ee,#121416);--paper:light-dark(#ffffff,#1a1d20);--ink:light-dark(#1c2024,#e9ebe7);--soft:light-dark(#5d656c,#a4acb2);--line:light-dark(#d5d9dc,#30363b);--acc:light-dark(#2456d6,#7da2ff);--wood:light-dark(#d9c3a0,#5e4c34);--fill:light-dark(#f3f5f7,#22262a)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Archivo,system-ui,sans-serif;overflow-x:clip}
+.band{padding:clamp(20px,3vw,40px) max(4vw,16px)}
+.wrap{max-width:1320px;margin:0 auto}
+h1{font-size:clamp(30px,4vw,44px);line-height:1.05;margin:0 0 8px;font-weight:800;text-wrap:balance}
+h2{font-size:22px;margin:0 0 10px}
+.sub{color:var(--soft);margin:0;max-width:70ch}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<header class="band wrap" style="padding-bottom:12px">
+  <h1>Plano de vivienda</h1>
+  <p class="sub">3 dormitorios con clóset, 1 baño, pasillo y sala-comedor-cocina abierta. <span id="sumDims">9,00 × 7,00 m · 63 m² aprox.</span></p>
+  <p class="sub" style="font-size:13px;margin-top:4px">Enlace disponible hasta el 10 de diciembre de 2026.</p>
+</header>
+
+<style>
+.ctl{display:flex;flex-wrap:wrap;gap:12px 28px;align-items:center;padding:14px 18px;background:var(--paper);border:1px solid var(--line);border-radius:10px}
+.ctl label{display:flex;align-items:center;gap:10px;font:600 15px 'Archivo Narrow',sans-serif}
+.ctl input[type=range]{width:160px;accent-color:var(--acc);height:44px}
+.ctl output{font-variant-numeric:tabular-nums;min-width:4.5em;white-space:nowrap}
+.btn{font:600 15px Archivo,sans-serif;min-height:44px;padding:0 16px;border-radius:8px;border:1px solid var(--line);background:var(--fill);color:var(--ink);cursor:pointer}
+.btn:hover{border-color:var(--acc)}.btn:focus-visible,input:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
+.btns{display:flex;gap:8px;flex-wrap:wrap;margin-left:auto}
+.note{font-size:13px;color:var(--soft);margin:8px 2px 0}
+</style>
+<section class="wrap" style="padding:0 max(4vw,16px)">
+  <div class="ctl">
+    <div class="btns" style="margin-left:0">
+      <button class="btn" id="vTop" type="button">Vista aérea</button>
+      <button class="btn" id="vIso" type="button">Vista 3/4</button>
+      <button class="btn" id="vIn" type="button">Desde la entrada</button>
+    </div>
+  </div>
+</section>
+
+<style>
+.sheets{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.1fr);gap:18px}
+@media(max-width:900px){.sheets{grid-template-columns:minmax(0,1fr)}}
+.sheet{background:var(--paper);border:1px solid var(--line);border-radius:10px;padding:14px;display:flex;flex-direction:column}
+.sheet h2{font:600 16px 'Archivo Narrow',sans-serif;color:var(--soft);margin:0 0 6px}
+#plan{width:100%;height:auto;display:block}
+#view{position:relative;flex:1;min-height:420px;border-radius:6px;overflow:hidden;background:var(--fill)}
+#view canvas{position:absolute;inset:0;width:100%!important;height:100%!important;display:block}
+#load{position:absolute;inset:0;display:grid;place-items:center;color:var(--soft);font-size:14px}
+.hint{font-size:13px;color:var(--soft);margin:8px 0 0}
+</style>
+<section class="band wrap sheets" style="padding-top:18px">
+  <div class="sheet">
+    <h2>Plano 2D · planta</h2>
+    <svg id="plan" role="img" aria-label="Plano 2D de la casa"></svg>
+  </div>
+  <div class="sheet">
+    <h2>Maqueta 3D</h2>
+    <div id="view"><div id="load">Cargando el visor 3D…</div></div>
+    <p class="hint">Arrastra para girar · rueda o pellizco para acercar · clic derecho o dos dedos para mover.</p>
+  </div>
+</section>
+
+
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
+<script>
+{
+// ===== Datos del plano (metros, con 1 cuadro = 25 cm). x → derecha, y → hacia la entrada =====
+const W0=9, D0=7;
+const WALLS=[
+  {a:[0,0],b:[9,0],t:.2,o:[{c:1.5,len:1.3,k:'w'},{c:4.5,len:1.2,k:'w'},{c:7.5,len:1.3,k:'w'}]},
+  {a:[0,7],b:[9,7],t:.2,o:[{c:4.55,len:.95,k:'d',hinge:0,side:-1}]},
+  {a:[0,0],b:[0,7],t:.2,o:[{c:5.55,len:1.5,k:'w'}]},
+  {a:[9,0],b:[9,7],t:.2,o:[{c:1.2,len:1.0,k:'w'}]},
+  {a:[3,0],b:[3,3],t:.12,o:[]},
+  {a:[6,0],b:[6,3],t:.12,o:[]},
+  {a:[0,3],b:[9,3],t:.12,o:[{c:2.4,len:.9,k:'d',hinge:1,side:-1},{c:5.4,len:.9,k:'d',hinge:1,side:-1},{c:8.4,len:.9,k:'d',hinge:1,side:-1}]},
+  {a:[1.8,3],b:[1.8,4.4],t:.12,o:[{c:.45,len:.7,k:'d',hinge:0,side:-1}]},
+  {a:[0,4.4],b:[1.8,4.4],t:.12,o:[]},
+  {a:[1.8,3.75],b:[4.6,3.75],t:.12,h:1.1,o:[]}
+];
+const COLS=[[0,0],[3,0],[6,0],[9,0],[0,3],[3,3],[6,3],[9,3],[0,4.4],[9,4.4],[0,7],[3,7],[6,7],[9,7]];
+const ROOMS=[
+  {n:'Dormitorio 1',r:[0,0,3,3],f:'wood'},
+  {n:'Dormitorio 2',r:[3,0,6,3],f:'wood'},
+  {n:'Dormitorio 3',r:[6,0,9,3],f:'wood'},
+  {n:'Baño',r:[0,3,1.8,4.4],f:'tile'},
+  {n:'Pasillo',r:[1.8,3,9,3.75],f:'floor',noArea:1},
+  {n:'Sala',r:[0,4.4,4.6,7],f:'floor',lbl:[1.5,5.9]},
+  {n:'Comedor',r:[1.8,3.75,6.6,7],f:'floor',lbl:[4.1,4.9]},
+  {n:'Cocina',r:[6.6,3.75,9,7],f:'tile',lbl:[7.3,5.1]}
+];
+const FIX=[
+  {k:'closet',r:[.1,2.4,1.9,2.94],h:2.2},{k:'closet',r:[3.06,2.4,4.9,2.94],h:2.2},{k:'closet',r:[6.06,2.4,7.9,2.94],h:2.2},
+  {k:'fridge',r:[8.2,3.8,8.9,4.45],h:1.8},
+  {k:'counter',r:[8.3,4.6,8.9,6.3],h:.9},{k:'sink',r:[8.38,5.05,8.84,5.85],h:.91},
+  {k:'counter',r:[7,6.3,8.9,6.9],h:.9},{k:'stove',r:[7.05,6.33,7.8,6.87],h:.92},
+  {k:'shower',r:[.1,3.55,.9,4.33],h:.05},{k:'toilet',r:[.98,3.88,1.4,4.34],h:.42},{k:'basin',r:[1.42,3.85,1.74,4.17],h:.85}
+];
+const ENTRY=[4.55,7];
+
+let k=1, H=2.5;
+const EXP=new Date('2026-12-10T05:00:00-05:00');
+const $=id=>document.getElementById(id);
+const fmt=(v,d=2)=>v.toFixed(d).replace('.',',');
+const css=n=>getComputedStyle(document.documentElement).getPropertyValue(n).trim();
+
+// Convierte un muro en tramos sólidos + vanos (en metros reales)
+function wallParts(w){
+  const hor=w.a[1]===w.b[1];
+  const ax=w.a[0]*k, ay=w.a[1]*k, L=(hor?w.b[0]-w.a[0]:w.b[1]-w.a[1])*k;
+  const ops=w.o.map(o=>({...o,u0:o.c*k-o.len/2,u1:o.c*k+o.len/2})).sort((p,q)=>p.u0-q.u0);
+  const solid=[];let s=-w.t/2;
+  for(const o of ops){solid.push([s,o.u0]);s=o.u1}
+  solid.push([s,L+w.t/2]);
+  const pt=(u,p=0)=>hor?[ax+u,ay+p]:[ax+p,ay+u];
+  return {hor,ax,ay,L,ops,solid,pt,t:w.t,h:w.h||null};
+}
+
+// ===== Plano 2D =====
+function drawPlan(){
+  const W=W0*k,D=D0*k, m=1.15, ink=css('--ink'), acc=css('--acc'), soft=css('--soft'), paper=css('--paper'), wood=css('--wood');
+  const svg=$('plan');
+  svg.setAttribute('viewBox',`${-m} ${-m} ${W+2*m} ${D+2*m+.5}`);
+  let s='';
+  // pisos
+  for(const r of ROOMS){const [x1,y1,x2,y2]=r.r.map(v=>v*k);
+    if(r.f==='tile')s+=`<rect x="${x1}" y="${y1}" width="${x2-x1}" height="${y2-y1}" fill="${acc}" opacity=".06"/>`;}
+  // muebles
+  for(const f of FIX){const [x1,y1,x2,y2]=f.r.map(v=>v*k),w=x2-x1,h=y2-y1,cx=x1+w/2,cy=y1+h/2;
+    const R=`<rect x="${x1}" y="${y1}" width="${w}" height="${h}" fill="none" stroke="${ink}" stroke-width=".02"/>`;
+    if(f.k==='closet')s+=R+`<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" stroke="${soft}" stroke-width=".015"/><line x1="${x1}" y1="${y2}" x2="${x2}" y2="${y1}" stroke="${soft}" stroke-width=".015"/>`;
+    else if(f.k==='fridge')s+=R+`<text x="${cx}" y="${cy+.07}" font-size=".2" text-anchor="middle" fill="${soft}">REF</text>`;
+    else if(f.k==='counter')s+=`<rect x="${x1}" y="${y1}" width="${w}" height="${h}" fill="${wood}" opacity=".35" stroke="${ink}" stroke-width=".02"/>`;
+    else if(f.k==='sink')s+=`<rect x="${x1+.04}" y="${y1+.04}" width="${w-.08}" height="${h-.08}" rx=".06" fill="${paper}" stroke="${ink}" stroke-width=".02"/><circle cx="${cx}" cy="${cy}" r=".04" fill="${ink}"/>`;
+    else if(f.k==='stove')s+=[[.27,.3],[.27,.7],[.73,.3],[.73,.7]].map(([a,b])=>`<circle cx="${x1+w*a}" cy="${y1+h*b}" r=".11" fill="none" stroke="${ink}" stroke-width=".02"/>`).join('');
+    else if(f.k==='shower')s+=R+`<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" stroke="${soft}" stroke-width=".012"/><circle cx="${cx}" cy="${cy}" r=".05" fill="none" stroke="${ink}" stroke-width=".02"/>`;
+    else if(f.k==='toilet')s+=`<rect x="${x1+.03}" y="${y2-.16}" width="${w-.06}" height=".16" fill="none" stroke="${ink}" stroke-width=".02"/><ellipse cx="${cx}" cy="${y1+.16}" rx="${w/2-.04}" ry=".16" fill="none" stroke="${ink}" stroke-width=".02"/>`;
+    else if(f.k==='basin')s+=`<circle cx="${cx}" cy="${cy}" r="${w/2}" fill="none" stroke="${ink}" stroke-width=".02"/><circle cx="${cx}" cy="${cy}" r=".03" fill="${ink}"/>`;
+  }
+  // muros
+  for(const w of WALLS){const P=wallParts(w);
+    for(const [u0,u1] of P.solid){if(u1<=u0)continue;
+      const [x,y]=P.pt(u0,-P.t/2),[x2,y2]=P.pt(u1,P.t/2);
+      s+=`<rect x="${x}" y="${y}" width="${x2-x}" height="${y2-y}" fill="${P.h?soft:ink}"/>`;}
+    for(const o of P.ops){
+      if(o.k==='w'){for(const p of [-P.t/2,0,P.t/2]){const [a,b]=P.pt(o.u0,p),[c,d]=P.pt(o.u1,p);s+=`<line x1="${a}" y1="${b}" x2="${c}" y2="${d}" stroke="${ink}" stroke-width="${p?'.02':'.012'}"/>`;}}
+      else{const hu=o.hinge?o.u1:o.u0, ou=o.hinge?o.u0:o.u1, face=o.side*P.t/2;
+        const [hx,hy]=P.pt(hu,face),[cx,cy]=P.pt(ou,face),[lx,ly]=P.pt(hu,face+o.side*o.len);
+        const a0=Math.atan2(ly-hy,lx-hx),a1=Math.atan2(cy-hy,cx-hx);let da=a1-a0;if(da>Math.PI)da-=2*Math.PI;if(da<-Math.PI)da+=2*Math.PI;
+        let d=`M${lx} ${ly}`;for(let i=1;i<=16;i++){const a=a0+da*i/16;d+=` L${hx+o.len*Math.cos(a)} ${hy+o.len*Math.sin(a)}`}
+        s+=`<line x1="${hx}" y1="${hy}" x2="${lx}" y2="${ly}" stroke="${ink}" stroke-width=".035"/><path d="${d}" fill="none" stroke="${ink}" stroke-width=".012" stroke-dasharray=".06 .04"/>`;}
+    }
+  }
+  for(const [x,y] of COLS)s+=`<rect x="${x*k-.15}" y="${y*k-.15}" width=".3" height=".3" fill="${ink}"/>`;
+  // nombres
+  for(const r of ROOMS){const [x1,y1,x2,y2]=r.r.map(v=>v*k);const [lx,ly]=r.lbl?r.lbl.map(v=>v*k):[(x1+x2)/2,(y1+y2)/2-(r.noArea?-.08:.05)];
+    s+=`<text x="${lx}" y="${ly}" font-size="${r.n==='Baño'?.2:.26}" font-weight="600" text-anchor="middle" fill="${ink}" font-family="Archivo Narrow,sans-serif">${r.n.toUpperCase()}</text>`;
+    if(!r.noArea&&r.n.startsWith('Dorm'))s+=`<text x="${lx}" y="${ly+.32}" font-size=".2" text-anchor="middle" fill="${soft}">3,00 × 3,00 m</text>`;}
+  // entrada
+  const [ex,ey]=[ENTRY[0]*k,ENTRY[1]*k];
+  s+=`<path d="M${ex} ${ey+.75} L${ex} ${ey+.25} M${ex-.12} ${ey+.4} L${ex} ${ey+.25} L${ex+.12} ${ey+.4}" stroke="${acc}" stroke-width=".04" fill="none"/><text x="${ex}" y="${ey+1.05}" font-size=".22" text-anchor="middle" fill="${acc}" font-weight="600">ENTRADA PRINCIPAL</text>`;
+  // cotas
+  const dim=(x1,y1,x2,y2,txt,off,vert)=>{let r='';const tk=.08;
+    if(!vert){const y=y1+off;r+=`<line x1="${x1}" y1="${y}" x2="${x2}" y2="${y}" stroke="${acc}" stroke-width=".015"/>`+[x1,x2].map(x=>`<line x1="${x-tk}" y1="${y+tk}" x2="${x+tk}" y2="${y-tk}" stroke="${acc}" stroke-width=".03"/>`).join('')+`<text x="${(x1+x2)/2}" y="${y-.08}" font-size=".2" text-anchor="middle" fill="${acc}">${txt}</text>`}
+    else{const x=x1+off;r+=`<line x1="${x}" y1="${y1}" x2="${x}" y2="${y2}" stroke="${acc}" stroke-width=".015"/>`+[y1,y2].map(y=>`<line x1="${x-tk}" y1="${y+tk}" x2="${x+tk}" y2="${y-tk}" stroke="${acc}" stroke-width=".03"/>`).join('')+`<text transform="translate(${x-.1} ${(y1+y2)/2}) rotate(-90)" font-size=".2" text-anchor="middle" fill="${acc}">${txt}</text>`}
+    return r};
+  s+=dim(0,0,W,0,fmt(W)+' m',-.85);
+  s+=dim(0,0,3,0,'3,00',-.45)+dim(3,0,6,0,'3,00',-.45)+dim(6,0,W,0,'3,00',-.45);
+  s+=dim(0,0,0,D,fmt(D)+' m',-.85,1);
+  s+=dim(0,0,0,3*k,fmt(3*k),-.45,1)+dim(0,3*k,0,4.4*k,fmt(1.4*k),-.45,1)+dim(0,4.4*k,0,D,fmt(2.6*k),-.45,1);
+  svg.innerHTML=s;
+}
+function area(r){const [x1,y1,x2,y2]=r.r;return Math.max(0,(x2-x1)*k-.12)*Math.max(0,(y2-y1)*k-.12)}
+
+// ===== Maqueta 3D =====
+let scene,cam,ren,ctrl,group;
+function init3D(){
+  if(!window.THREE){$('load').textContent='No se pudo cargar el visor 3D.';return}
+  const box=$('view');
+  ren=new THREE.WebGLRenderer({antialias:true});ren.setPixelRatio(Math.min(devicePixelRatio,2));ren.shadowMap.enabled=true;ren.shadowMap.type=THREE.PCFSoftShadowMap;
+  box.appendChild(ren.domElement);$('load').remove();
+  scene=new THREE.Scene();
+  cam=new THREE.PerspectiveCamera(45,1,.05,200);
+  ctrl=new THREE.OrbitControls(cam,ren.domElement);ctrl.enableDamping=true;ctrl.maxPolarAngle=Math.PI/2-.02;
+  scene.add(new THREE.HemisphereLight(0xffffff,0x8a8070,.75));
+  const sun=new THREE.DirectionalLight(0xffffff,.7);sun.position.set(-8,16,10);sun.castShadow=true;sun.shadow.mapSize.set(2048,2048);
+  Object.assign(sun.shadow.camera,{left:-12,right:12,top:12,bottom:-12});scene.add(sun);
+  group=new THREE.Group();scene.add(group);
+  const ro3=new ResizeObserver(()=>{const w=box.clientWidth,h=box.clientHeight;ren.setSize(w,h,false);cam.aspect=w/h;cam.updateProjectionMatrix()});ro3.observe(box);
+  build3D();view('iso');
+  (function loop(){requestAnimationFrame(loop);ctrl.update();ren.render(scene,cam)})();
+}
+function build3D(){
+  if(!group)return;
+  scene.background=new THREE.Color(css('--fill')||'#f3f5f7');
+  group.traverse(o=>{if(o.geometry)o.geometry.dispose()});group.clear();
+  const W=W0*k,D=D0*k;group.position.set(-W/2,0,-D/2);
+  const M=c=>new THREE.MeshStandardMaterial({color:c,roughness:.85});
+  const mats={wall:M(0xf4f2ee),low:M(0xdedad2),col:M(0xbdb8ae),wood:M(0xc9a678),floor:M(0xe2ddd4),tile:M(0xcfd8de),closet:M(0xa8865c),fridge:M(0xe9eef1),counter:M(0x8c7a66),white:M(0xffffff),dark:M(0x3a3d40),door:M(0x8a6440),ground:M(0x9fb08c)};
+  const glass=new THREE.MeshStandardMaterial({color:0x9cc7e8,transparent:true,opacity:.35,roughness:.1});
+  const add=(x1,y1,z1,x2,y2,z2,m,sh=true)=>{const g=new THREE.BoxGeometry(Math.max(x2-x1,.001),Math.max(y2-y1,.001),Math.max(z2-z1,.001));const me=new THREE.Mesh(g,m);me.position.set((x1+x2)/2,(y1+y2)/2,(z1+z2)/2);me.castShadow=sh;me.receiveShadow=true;group.add(me);return me};
+  add(-3,-.06,-3,W+3,-.02,D+3,mats.ground,false);
+  for(const r of ROOMS){if(r.n==='Comedor')continue;const [x1,y1,x2,y2]=r.r.map(v=>v*k);add(x1,-.02,y1,x2,0,y2,mats[r.f],false)}
+  add(1.8*k,-.021,3.75*k,7.6*k,-.001,D,mats.floor,false);
+  for(const w of WALLS){const P=wallParts(w),h=P.h||H;
+    const seg=(u0,u1,y0,y1,m)=>{if(u1<=u0)return;const [x,z]=P.pt(u0,-P.t/2),[x2,z2]=P.pt(u1,P.t/2);add(x,y0,z,x2,y1,z2,m)};
+    for(const [u0,u1] of P.solid)seg(u0,u1,0,h,P.h?mats.low:mats.wall);
+    for(const o of P.ops){
+      if(o.k==='w'){seg(o.u0,o.u1,0,.9,mats.wall);seg(o.u0,o.u1,2.1,H,mats.wall);
+        const [x,z]=P.pt(o.u0,-.01),[x2,z2]=P.pt(o.u1,.01);add(x,.9,z,x2,2.1,z2,glass,false);}
+      else{seg(o.u0,o.u1,2.1,H,mats.wall);
+        const hu=o.hinge?o.u1:o.u0,face=o.side*P.t/2;const [hx,hz]=P.pt(hu,face),[lx,lz]=P.pt(hu,face+o.side*(o.len-.04));
+        const dx=P.hor?.02:0,dz=P.hor?0:.02;add(Math.min(hx,lx)-dx,0,Math.min(hz,lz)-dz,Math.max(hx,lx)+dx,2.05,Math.max(hz,lz)+dz,mats.door);}
+    }
+  }
+  for(const [x,y] of COLS)add(x*k-.15,0,y*k-.15,x*k+.15,H+.02,y*k+.15,mats.col);
+  for(const f of FIX){const [x1,y1,x2,y2]=f.r.map(v=>v*k);
+    if(f.k==='toilet'){add(x1+.03,0,y2-.18,x2-.03,.8,y2,mats.white);const c=new THREE.Mesh(new THREE.CylinderGeometry((x2-x1)/2-.03,(x2-x1)/2-.06,.42,20),mats.white);c.position.set((x1+x2)/2,.21,y1+.17);c.castShadow=true;group.add(c)}
+    else if(f.k==='basin'){const c=new THREE.Mesh(new THREE.CylinderGeometry((x2-x1)/2,.06,.85,20),mats.white);c.position.set((x1+x2)/2,.425,(y1+y2)/2);c.castShadow=true;group.add(c)}
+    else if(f.k==='sink')add(x1,.9,y1,x2,.915,y2,mats.white,false);
+    else if(f.k==='stove')add(x1,.9,y1,x2,.93,y2,mats.dark,false);
+    else if(f.k==='shower')add(x1,0,y1,x2,.06,y2,mats.white,false);
+    else add(x1,0,y1,x2,f.h,y2,mats[f.k]);
+  }
+}
+function view(v){if(!cam)return;const W=W0*k,D=D0*k,R=Math.max(W,D);ctrl.target.set(0,0,0);
+  if(v==='top')cam.position.set(0,R*1.45,.01);
+  else if(v==='in'){cam.position.set(ENTRY[0]*k-W/2,1.6,D/2+.4);ctrl.target.set(ENTRY[0]*k-W/2-.3,1.2,-1)}
+  else cam.position.set(-R*.55,R*.85,R*.95);
+  ctrl.update()}
+
+function render(){drawPlan();build3D()}
+$('vTop').addEventListener('click',()=>view('top'));
+$('vIso').addEventListener('click',()=>view('iso'));
+$('vIn').addEventListener('click',()=>view('in'));
+new MutationObserver(()=>{drawPlan();build3D()}).observe(document.documentElement,{attributes:true,attributeFilter:['data-theme']});
+if(Date.now()>EXP.getTime()){document.body.innerHTML='<div style="min-height:100vh;display:grid;place-items:center;padding:24px;text-align:center"><div><h1>Este enlace ha caducado</h1><p class="sub">El plano estuvo disponible hasta el 10 de diciembre de 2026. Solicita un enlace nuevo.</p></div></div>'}
+else{render();init3D();}
+}
+</script>
+</body>
+</html>
